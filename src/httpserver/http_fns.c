@@ -2077,7 +2077,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	if (measuringPower == true) {
 		for (i = OBK__FIRST; i <= OBK__LAST; i++)
 		{
-			dev_info = hass_init_energy_sensor_device_info(i, BL_SENSORS_IX_0);
+			dev_info = hass_init_energy_sensor_device_info(i, 0);
 			if (dev_info) {
 				MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 				hass_free_device_info(dev_info);
