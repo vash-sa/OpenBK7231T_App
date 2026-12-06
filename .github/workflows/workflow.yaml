@@ -1,5 +1,7 @@
 name: Build App
 
+# Оставляем только workflow_dispatch. Пайплайн НЕ будет запускаться при push/pull_request.
+# Он будет ждать, пока вы нажмете кнопку "Run workflow" в интерфейсе GitHub.
 on:
   workflow_dispatch:
 
@@ -15,9 +17,24 @@ jobs:
       sha_short: ${{ steps.refs.outputs.sha_short }}
       short_ref: ${{ steps.refs.outputs.short_ref }}
       version: ${{ steps.refs.outputs.version }}
+      new_release: ${{ steps.refs.outputs.new_release }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Semantic Release (Dry Run)
+        id: semantic
+        if: github.ref == 'refs/heads/main' || github.ref_name == 'alpha'
+        uses: cycjimmy/semantic-release-action@v4
+        with:
+          dry_run: true
+          semantic_version: 21
+          extra_plugins: |
+            @semantic-release/changelog
+            @semantic-release/git
+            conventional-changelog-conventionalcommits@7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set outputs
         id: refs
@@ -25,8 +42,16 @@ jobs:
           BRANCH=${GITHUB_REF#refs/*/}
           BRANCHTRANSLATED=$(echo ${BRANCH} | tr '/' '_')
           echo "short_ref=${BRANCHTRANSLATED}" >> $GITHUB_OUTPUT
+
+          if [ "${{ steps.semantic.outputs.new_release_published }}" = "true" ]; then
+            VERSION=${{ steps.semantic.outputs.new_release_version }}
+          else
+            VERSION=${BRANCHTRANSLATED}_$(git rev-parse --short=12 HEAD)
+          fi
+
+          echo "new_release=${{ steps.semantic.outputs.new_release_published }}" >> $GITHUB_OUTPUT
           echo "sha_short=SHA-$(git rev-parse --short=12 HEAD)" >> $GITHUB_OUTPUT
-          echo "version=${BRANCHTRANSLATED}_$(git rev-parse --short=12 HEAD)" >> $GITHUB_OUTPUT
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
 
   build:
     name: Build for BL602
@@ -46,14 +71,33 @@ jobs:
 
       - name: Run make build
         run: |
-          make APP_VERSION=${{ needs.refs.outputs.version }} \
+          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} \
                APP_NAME=${{ matrix.platform }} \
                VARIANT="${{ matrix.variant }}" \
                ${{ matrix.platform }}
 
-      - name: Save build assets as artifact
+      - name: Save build assets as artifact (Separate for each platform)
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_${{ matrix.platform }}
+          name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_${{ matrix.platform }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}
           path: |
-            output/${{ needs.refs.outputs.version }}/*
+            output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/*
+
+  release:
+    name: Semantic Release Images and Artifacts
+    runs-on: ubuntu-22.04
+    needs: [build, refs]
+    if: always() && needs.refs.outputs.new_release == 'true' && (github.ref == 'refs/heads/main' || github.ref_name == 'alpha')
+    steps:
+      - name: Checkout repository for release commit (needed for semantic-release)
+        uses: actions/checkout@v4
+
+      - name: Run Semantic Release (Final)
+        id: semantic_final
+        uses: cycjimmy/semantic-release-action@v4
+        with:
+          dry_run: false
+          semantic_version: 21
+
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
