@@ -212,9 +212,9 @@
 // #define ENABLE_TIME_DST						1
 #define ENABLE_CALENDAR_EVENTS					1
 #define ENABLE_DRIVER_LED						1
-#define ENABLE_DRIVER_BL0937					0
-#define ENABLE_DRIVER_BL0942					0
-#define ENABLE_DRIVER_CSE7766					0
+//#define ENABLE_DRIVER_BL0937					0
+#define ENABLE_DRIVER_BL0942					1
+//#define ENABLE_DRIVER_CSE7766					0
 #define ENABLE_DRIVER_WEMO						0
 #define ENABLE_DRIVER_FREEZE					0
 #define ENABLE_DRIVER_DHT						1
